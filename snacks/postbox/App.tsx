@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { createContext, memo, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { StatusBar, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as DocumentPicker from 'expo-document-picker';
@@ -497,18 +497,94 @@ function ComposeScreen({
   );
 }
 
-function PostboxScreen() {
-  const { width } = useWindowDimensions();
-  const wide = width >= 768;
-  const [folder, setFolder] = useState<Folder>('inbox');
-  const [messages, setMessages] = useState<Mail[]>(INITIAL);
-  const [query, setQuery] = useState('');
-  const [selected, setSelected] = useState<string | null>(null);
-  const [compose, setCompose] = useState<Draft | null>(null);
-  const toast = useToast();
-  const [ready, setReady] = useState(false);
-  const active = messages.find((item) => item.id === selected);
-  const unread = messages.filter((item) => item.folder === 'inbox' && !item.read).length;
+// Only the search input and results subscribe to keystrokes.
+const MailQuery = createContext('');
+
+function MailSearchInput({ onChange }: { onChange: (value: string) => void }) {
+  const query = useContext(MailQuery);
+  return (
+    <Input
+      variant="unstyled"
+      value={query}
+      onChangeText={onChange}
+      placeholder="Search mail"
+      mb={0}
+      flex={1}
+      inputColor={C.ink}
+      inputFontSize={14}
+    />
+  );
+}
+
+interface MessageActions {
+  openMessage: (id: string) => void;
+  toggleStar: (id: string) => void;
+}
+
+const MessageRow = memo(function MessageRow({ item, selected, openMessage, toggleStar }: MessageActions & { item: Mail; selected: boolean }) {
+  return (
+    <Block
+      onPress={() => openMessage(item.id)}
+      accessibilityRole="button"
+      accessibilityLabel={`Open ${item.subject}`}
+      direction="row"
+      gap={10}
+      px={14}
+      py={13}
+      bg={selected ? '#EAF1FB' : item.read ? C.white : '#F4F7FC'}
+      borderBottomWidth={1}
+      borderBottomColor={C.line}
+    >
+      <Avatar
+        size="md"
+        fallback={item.from.slice(0, 2).toUpperCase()}
+        bg={avatarColor(item.from)}
+        textColor={C.white}
+      />
+      <Block flex={1} miw={0} gap={3}>
+        <Block direction="row" justify="space-between" gap={5}>
+          <Text c={C.ink} fw={item.read ? 'medium' : 'bold'} size={13} numberOfLines={1} flex={1}>
+            {item.from}
+          </Text>
+          <Text c={C.muted} size={10}>
+            {item.time}
+          </Text>
+        </Block>
+        <Text c={C.ink} fw={item.read ? 'normal' : 'bold'} size={12} numberOfLines={1}>
+          {item.subject}
+        </Text>
+        <Text c={C.muted} size={12} numberOfLines={1}>
+          {item.body}
+        </Text>
+      </Block>
+      <Block
+        gap={0}
+        onPress={(event) => {
+          event.stopPropagation();
+          toggleStar(item.id);
+        }}
+        accessibilityLabel={item.starred ? 'Unstar message' : 'Star message'}
+        alignSelf="center"
+        p={4}
+      >
+        <Icon
+          name="star"
+          variant={item.starred ? 'filled' : 'outlined'}
+          color={item.starred ? '#F2B632' : C.muted}
+          size={19}
+        />
+      </Block>
+    </Block>
+  );
+});
+
+function MessageList({ messages, folder, selected, openMessage, toggleStar }: MessageActions & {
+  messages: Mail[];
+  folder: Folder;
+  selected: string | null;
+}) {
+  const query = useContext(MailQuery);
+  const term = query.toLowerCase();
   const shown = messages.filter(
     (item) =>
       (query.trim()
@@ -516,8 +592,57 @@ function PostboxScreen() {
         : folder === 'starred'
           ? item.starred && item.folder !== 'trash'
           : item.folder === folder) &&
-      `${item.from} ${item.to} ${item.subject} ${item.body}`.toLowerCase().includes(query.toLowerCase()),
+      `${item.from} ${item.to} ${item.subject} ${item.body}`.toLowerCase().includes(term),
   );
+  return (
+    <>
+      <Block
+        gap={0}
+        px={18}
+        py={15}
+        borderBottomWidth={1}
+        borderBottomColor={C.line}
+        direction="row"
+        justify="space-between"
+      >
+        <Text c={C.ink} fw="bold" size={20}>
+          {query ? 'Search results' : FOLDERS.find((item) => item.id === folder)?.label}
+        </Text>
+        <Text c={C.muted} size={11}>
+          {shown.length} messages
+        </Text>
+      </Block>
+      <ScrollArea flex={1}>
+        {shown.length === 0 && (
+          <Text c={C.muted} p={24}>
+            No messages here.
+          </Text>
+        )}
+        {shown.map(item => (
+          <MessageRow
+            key={item.id}
+            item={item}
+            selected={selected === item.id}
+            openMessage={openMessage}
+            toggleStar={toggleStar}
+          />
+        ))}
+      </ScrollArea>
+    </>
+  );
+}
+
+const MailboxShell = memo(function MailboxShell({ setQuery }: { setQuery: (value: string) => void }) {
+  const { width } = useWindowDimensions();
+  const wide = width >= 768;
+  const [folder, setFolder] = useState<Folder>('inbox');
+  const [messages, setMessages] = useState<Mail[]>(INITIAL);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [compose, setCompose] = useState<Draft | null>(null);
+  const toast = useToast();
+  const [ready, setReady] = useState(false);
+  const active = messages.find((item) => item.id === selected);
+  const unread = messages.filter((item) => item.folder === 'inbox' && !item.read).length;
 
   useEffect(() => {
     AsyncStorage.getItem(STORAGE)
@@ -697,16 +822,7 @@ function PostboxScreen() {
               px={13}
             >
               <Icon name="search" color={C.muted} size={19} />
-              <Input
-                variant="unstyled"
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Search mail"
-                mb={0}
-                flex={1}
-                inputColor={C.ink}
-                inputFontSize={14}
-              />
+              <MailSearchInput onChange={setQuery} />
             </Block>
           </Block>
         </AppShell.Header>
@@ -723,84 +839,13 @@ function PostboxScreen() {
                 borderRightWidth={wide ? 1 : 0}
                 borderRightColor={C.line}
               >
-                <Block
-                  gap={0}
-                  px={18}
-                  py={15}
-                  borderBottomWidth={1}
-                  borderBottomColor={C.line}
-                  direction="row"
-                  justify="space-between"
-                >
-                  <Text c={C.ink} fw="bold" size={20}>
-                    {query ? 'Search results' : FOLDERS.find((item) => item.id === folder)?.label}
-                  </Text>
-                  <Text c={C.muted} size={11}>
-                    {shown.length} messages
-                  </Text>
-                </Block>
-                <ScrollArea flex={1}>
-                  {shown.length === 0 && (
-                    <Text c={C.muted} p={24}>
-                      No messages here.
-                    </Text>
-                  )}
-                  {shown.map((item) => (
-                    <Block
-                      key={item.id}
-                      onPress={() => openMessage(item.id)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Open ${item.subject}`}
-                      direction="row"
-                      gap={10}
-                      px={14}
-                      py={13}
-                      bg={selected === item.id ? '#EAF1FB' : item.read ? C.white : '#F4F7FC'}
-                      borderBottomWidth={1}
-                      borderBottomColor={C.line}
-                    >
-                      <Avatar
-                        size="md"
-                        fallback={item.from.slice(0, 2).toUpperCase()}
-                        bg={avatarColor(item.from)}
-                        textColor={C.white}
-                      />
-                      <Block flex={1} miw={0} gap={3}>
-                        <Block direction="row" justify="space-between" gap={5}>
-                          <Text c={C.ink} fw={item.read ? 'medium' : 'bold'} size={13} numberOfLines={1} flex={1}>
-                            {item.from}
-                          </Text>
-                          <Text c={C.muted} size={10}>
-                            {item.time}
-                          </Text>
-                        </Block>
-                        <Text c={C.ink} fw={item.read ? 'normal' : 'bold'} size={12} numberOfLines={1}>
-                          {item.subject}
-                        </Text>
-                        <Text c={C.muted} size={12} numberOfLines={1}>
-                          {item.body}
-                        </Text>
-                      </Block>
-                      <Block
-                        gap={0}
-                        onPress={(event) => {
-                          event.stopPropagation();
-                          toggleStar(item.id);
-                        }}
-                        accessibilityLabel={item.starred ? 'Unstar message' : 'Star message'}
-                        alignSelf="center"
-                        p={4}
-                      >
-                        <Icon
-                          name="star"
-                          variant={item.starred ? 'filled' : 'outlined'}
-                          color={item.starred ? '#F2B632' : C.muted}
-                          size={19}
-                        />
-                      </Block>
-                    </Block>
-                  ))}
-                </ScrollArea>
+                <MessageList
+                  messages={messages}
+                  folder={folder}
+                  selected={selected}
+                  openMessage={openMessage}
+                  toggleStar={toggleStar}
+                />
                 {!wide && (
                   <Block
                     gap={0}
@@ -938,7 +983,17 @@ function PostboxScreen() {
       {compose && <ComposeScreen initial={compose} onClose={saveDraft} onSend={send} onDiscard={discardDraft} />}
     </SafeArea>
   );
+});
+
+function PostboxScreen() {
+  const [query, setQuery] = useState('');
+  return (
+    <MailQuery.Provider value={query}>
+      <MailboxShell setQuery={setQuery} />
+    </MailQuery.Provider>
+  );
 }
+
 export default function App() {
   return (
     <SafeAreaProvider>

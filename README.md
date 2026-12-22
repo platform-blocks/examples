@@ -23,6 +23,8 @@ The other app package names are in their respective `package.json` files. The na
 
 ## Explore web demos
 
+The [plocks examples gallery](https://plocks.dev/examples/) links to the running apps and their source code.
+
 From the sibling `plocks` checkout, run `npm run site:build-with-demos` to build the docs gallery with all 18 live web demos and browsable source pages. Serve `plocks/apps/docs/dist` as a static site; the gallery is at `/examples/`, with each app at `/demos/<app>/` and its source at `/demos/<app>/source.html`.
 
 To export the apps without building the docs, run `npm run web:export -- <output-directory>`. Pass an optional app slug as the second argument to export a single app.

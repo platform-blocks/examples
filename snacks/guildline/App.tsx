@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
-import { StatusBar, useWindowDimensions, type ScrollView } from 'react-native';
+import { Platform, StatusBar, useWindowDimensions, type ScrollView } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { EmojiPicker, type EmojiPickerSelection } from '@plocks/emoji-picker';
+import { EmojiPickerPopover, type EmojiPickerSelection } from '@plocks/emoji-picker';
 import {
   Avatar,
   Block,
@@ -11,6 +11,9 @@ import {
   Icon,
   IconButton,
   Input,
+  KeyboardAvoidingArea,
+  Mentions,
+  type MentionsValue,
   PlocksProvider,
   Popover,
   SafeArea,
@@ -92,6 +95,7 @@ const SERVERS = [
   },
 ];
 type Message = {
+  mentions?: MentionsValue['mentions'];
   id: string;
   author: string;
   initials: string;
@@ -334,6 +338,8 @@ const MEMBERS: Member[] = [
 const STORAGE = 'plocks-guildline-example:v2';
 const timestamp = () => new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
+const MEMBER_SUGGESTIONS = { '@': MEMBERS.map(member => ({ id: member.username, display: member.username })) };
+
 type PickerTarget = { kind: 'draft' } | { kind: 'reaction'; messageId: string };
 
 function ProfileCard({ member, onMessage }: { member: Member; onMessage?: () => void }) {
@@ -405,7 +411,7 @@ function ChatScreen() {
   const [serverId, setServerId] = useState('design');
   const [channelId, setChannelId] = useState('general');
   const [messages, setMessages] = useState<MessageMap>(SEED);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState<MentionsValue>({ text: '', mentions: [] });
   const [showChannels, setShowChannels] = useState(true);
   const [search, setSearch] = useState('');
   const [ready, setReady] = useState(false);
@@ -451,17 +457,18 @@ function ChatScreen() {
     setSearch('');
   }
   function send() {
-    if (!draft.trim()) return;
+    if (!draft.text.trim()) return;
     const message: Message = {
       id: `local-${Date.now()}`,
       author: 'You',
       initials: 'YO',
       color: C.blurple,
-      text: draft.trim(),
+      text: draft.text,
+      mentions: draft.mentions,
       time: `Today at ${timestamp()}`,
     };
     setMessages((old) => ({ ...old, [channelId]: [...(old[channelId] ?? []), message] }));
-    setDraft('');
+    setDraft({ text: '', mentions: [] });
   }
   function toggleReaction(id: string, emoji: string, fromPicker = false) {
     setMessages((old) => ({
@@ -485,43 +492,30 @@ function ChatScreen() {
       }),
     }));
   }
-  function togglePicker(target: PickerTarget) {
-    const same =
-      picker?.kind === target.kind &&
-      (target.kind === 'draft' || (picker.kind === 'reaction' && picker.messageId === target.messageId));
-    setPicker(same ? null : target);
-  }
   function pickEmoji({ emoji }: EmojiPickerSelection) {
     if (picker?.kind === 'reaction') {
       toggleReaction(picker.messageId, emoji, true);
       setPicker(null);
     } else {
-      setDraft((value) => value + emoji);
+      setDraft(value => ({ ...value, text: value.text + emoji }));
     }
   }
   function messageMember(member: Member) {
     setProfile(null);
     setMembersOpen(false);
-    setDraft(`@${member.username} `);
+    const text = '@' + member.username;
+    setDraft({ text: text + ' ', mentions: [{ trigger: '@', id: member.username, display: member.username, start: 0, end: text.length }] });
   }
 
-  const emojiPicker = (
-    <EmojiPicker
-      withBorder={false}
-      w={wide ? 352 : '100%'}
-      h={wide ? 400 : 300}
-      searchPlaceholder={picker?.kind === 'reaction' ? 'Find a reaction' : 'Find the perfect emoji'}
-      onSelect={pickEmoji}
-    />
-  );
-  // Wide screens anchor the picker to whatever opened it; narrow screens dock it above the composer.
-  function withPicker(open: boolean, target: ReactElement, position: 'top-start' | 'top-end') {
-    if (!wide) return target;
+  function withPicker(which: PickerTarget, target: ReactElement, position: 'top-start' | 'top-end') {
+    const open = picker?.kind === which.kind &&
+      (which.kind === 'draft' || (picker.kind === 'reaction' && picker.messageId === which.messageId));
     return (
-      <Popover opened={open} onChange={(next) => !next && setPicker(null)} position={position} offset={6}>
-        <Popover.Target>{target}</Popover.Target>
-        <Popover.Dropdown>{open && emojiPicker}</Popover.Dropdown>
-      </Popover>
+      <EmojiPickerPopover opened={open} onOpenChange={next => setPicker(next ? which : null)}
+        position={position} onSelect={pickEmoji} closeOnSelect={which.kind === 'reaction'}
+        searchPlaceholder={which.kind === 'reaction' ? 'Find a reaction' : 'Find the perfect emoji'}>
+        {target}
+      </EmojiPickerPopover>
     );
   }
 
@@ -745,10 +739,9 @@ function ChatScreen() {
                             </Block>
                           ))}
                           {withPicker(
-                            picker?.kind === 'reaction' && picker.messageId === message.id,
+                            { kind: 'reaction', messageId: message.id },
                             <Block
                               gap={0}
-                              onPress={() => togglePicker({ kind: 'reaction', messageId: message.id })}
                               accessibilityRole="button"
                               accessibilityLabel="Add reaction"
                               h={26}
@@ -772,60 +765,41 @@ function ChatScreen() {
                     </Text>
                   )}
                 </ScrollArea>
-                {!wide && picker && (
-                  <Block gap={0} bg={C.sidebar} borderTopWidth={1} borderTopColor={C.line} px={8} pt={8}>
-                    {picker.kind === 'reaction' && (
-                      <Block direction="row" align="center" justify="space-between" px={6} pb={6}>
-                        <Text c={C.muted} fw="bold" size={11}>
-                          ADD A REACTION
-                        </Text>
-                        <IconButton
-                          icon="x"
-                          variant="ghost"
-                          size="sm"
-                          iconColor={C.muted}
-                          accessibilityLabel="Close emoji picker"
-                          onPress={() => setPicker(null)}
-                        />
-                      </Block>
-                    )}
-                    {emojiPicker}
-                  </Block>
-                )}
                 <Block gap={0} px={16} pb={16} pt={7}>
                   <Block direction="row" align="center" bg={C.input} radius={8} px={12} gap={10}>
                     <Icon name="plus" color={C.muted} size={22} />
-                    <Input
+                    <Mentions
+                      suggestions={MEMBER_SUGGESTIONS} suggestionsPosition="above" rows={1}
                       variant="unstyled"
                       value={draft}
-                      onChangeText={setDraft}
-                      onEnter={send}
+                      onChange={setDraft}
+                      textInputProps={{ style: { color: C.white, fontSize: 14 }, onKeyDown: event => {
+                        if (event.key === 'Enter' && !event.shiftKey && !(event.nativeEvent as { isComposing?: boolean })?.isComposing) { event.preventDefault(); send(); }
+                      } }}
                       onFocus={() => !wide && setPicker(null)}
                       placeholder={`Message #${channel}`}
                       placeholderTextColor={C.dim}
                       mb={0}
                       flex={1}
                       mih={44}
-                      inputColor={C.white}
-                      inputFontSize={14}
+                      h={44}
                     />
                     {withPicker(
-                      picker?.kind === 'draft',
+                      { kind: 'draft' },
                       <IconButton
                         icon="emoji"
                         variant="ghost"
                         iconColor={picker?.kind === 'draft' ? C.white : C.muted}
                         accessibilityLabel="Choose an emoji"
-                        onPress={() => togglePicker({ kind: 'draft' })}
                       />,
                       'top-end',
                     )}
                     <IconButton
                       icon="arrowRight"
                       variant="ghost"
-                      iconColor={draft.trim() ? C.white : C.dim}
+                      iconColor={draft.text.trim() ? C.white : C.dim}
                       accessibilityLabel="Send message"
-                      disabled={!draft.trim()}
+                      disabled={!draft.text.trim()}
                       onPress={send}
                     />
                   </Block>
@@ -932,7 +906,9 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <PlocksProvider theme={{ colorScheme: 'dark' }}>
-        <ChatScreen />
+        <KeyboardAvoidingArea flex={1} gap={0} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
+          <ChatScreen />
+        </KeyboardAvoidingArea>
       </PlocksProvider>
     </SafeAreaProvider>
   );

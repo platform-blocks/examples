@@ -22,6 +22,7 @@ export type Post = {
   image?: { emoji: string; bg: string; caption?: string };
 };
 export type Comment = {
+  mentions?: import('@plocks/ui').MentionRange[];
   id: string;
   postId: string;
   parentId: string | null;

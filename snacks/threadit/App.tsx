@@ -45,6 +45,8 @@ import {
   SegmentedControl,
   Text,
   TextArea,
+  Mentions,
+  type MentionsValue,
 } from '@plocks/ui-snack';
 import { COMMENTS, COMMUNITIES, NOTICES, POSTS, type Comment, type Community, type Post } from './data';
 
@@ -217,8 +219,8 @@ function useThreadit() {
       setVotes((old) => ({ ...old, [created.id]: 0 }));
       return created.id;
     },
-    addComment: (postId: string, parentId: string | null, text: string) => {
-      const created: Comment = { id: `c-${Date.now()}`, postId, parentId, text, author: 'you', ts: Date.now(), votes: 1 };
+    addComment: (postId: string, parentId: string | null, { text, mentions }: MentionsValue) => {
+      const created: Comment = { id: `c-${Date.now()}`, postId, parentId, text, mentions, author: 'you', ts: Date.now(), votes: 1 };
       setLocalComments((old) => [...old, created]);
       return created.id;
     },
@@ -1037,7 +1039,7 @@ function PostScreen({ id, focus }: { id: string; focus?: string }) {
   const [sort, setSort] = useState<CommentSort>('Best');
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const [replyTo, setReplyTo] = useState<string | null | undefined>(undefined);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState<MentionsValue>({ text: '', mentions: [] });
   const thread = useMemo(() => app.comments.filter((item) => item.postId === id), [app.comments, id]);
   const children = useMemo(() => {
     const map: Record<string, Comment[]> = {};
@@ -1067,10 +1069,10 @@ function PostScreen({ id, focus }: { id: string; focus?: string }) {
   const target = thread.find((item) => item.id === replyTo);
   const roots = focus ? thread.filter((item) => item.id === focus) : children.root ?? [];
   const submit = () => {
-    if (!draft.trim() || replyTo === undefined) return;
-    app.addComment(post.id, replyTo, draft.trim());
+    if (!draft.text.trim() || replyTo === undefined) return;
+    app.addComment(post.id, replyTo, draft);
     if (replyTo) setCollapsed((old) => old.filter((item) => item !== replyTo));
-    setDraft('');
+    setDraft({ text: '', mentions: [] });
     setReplyTo(undefined);
     app.flash(replyTo ? 'Reply posted' : 'Comment posted');
   };
@@ -1152,7 +1154,7 @@ function PostScreen({ id, focus }: { id: string; focus?: string }) {
                   radius={14}
                   onPress={() => {
                     setReplyTo(item.id);
-                    setDraft('');
+                    setDraft({ text: '', mentions: [] });
                   }}
                   accessibilityRole="button"
                   accessibilityLabel={`Reply to ${item.author}`}
@@ -1239,11 +1241,13 @@ function PostScreen({ id, focus }: { id: string; focus?: string }) {
                   </Text>
                   <IconButton icon={IconX} variant="ghost" size="sm" iconColor={C.muted} accessibilityLabel="Cancel reply" onPress={() => setReplyTo(undefined)} />
                 </Block>
-                <TextArea
+                <Mentions
+                  suggestions={{ '@': [...new Set([post.author, ...thread.map(comment => comment.author)])].map(id => ({ id, display: id })) }}
+                  suggestionsPosition="above"
                   autoFocus
                   variant="outline"
                   value={draft}
-                  onChangeText={setDraft}
+                  onChange={setDraft}
                   placeholder={target ? 'Your reply' : 'Add a comment'}
                   rows={3}
                   radius={10}
@@ -1251,7 +1255,7 @@ function PostScreen({ id, focus }: { id: string; focus?: string }) {
                 />
                 <Block direction="row" justify="flex-end" gap={8}>
                   <Button title="Cancel" variant="subtle" color={C.muted} onPress={() => setReplyTo(undefined)} />
-                  <Button title={target ? 'Reply' : 'Comment'} color={C.blue} disabled={!draft.trim()} onPress={submit} />
+                  <Button title={target ? 'Reply' : 'Comment'} color={C.blue} disabled={!draft.text.trim()} onPress={submit} />
                 </Block>
               </>
             )}

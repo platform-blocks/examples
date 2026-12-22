@@ -8,7 +8,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const APPS = path.join(ROOT, 'apps');
 const OUTPUT = path.join(ROOT, 'snacks');
 const MANIFEST = path.join(ROOT, 'snack-manifest.json');
-const VERSION = '0.1.0';
+const { version: plocksVersion } = JSON.parse(fs.readFileSync(path.join(ROOT, '../plocks/package.json'), 'utf8'));
 
 function sourceFiles(dir, base = '') {
   return fs.readdirSync(path.join(dir, base), { withFileTypes: true }).flatMap(entry => {
@@ -56,7 +56,7 @@ for (const directory of fs.readdirSync(APPS).filter(name => fs.existsSync(path.j
     fs.writeFileSync(to, rewritten);
     for (const imported of packageImports(rewritten)) {
       if (imported.startsWith('@plocks/') && imported !== '@plocks/ui-snack') {
-        dependencies.add(`${imported}@${VERSION}`);
+        dependencies.add(`${imported}@${plocksVersion}`);
       } else if (imported.startsWith('@react-native-') || imported.startsWith('expo-')) {
         dependencies.add(imported);
       }

@@ -2,6 +2,8 @@
 
 A city-focused Expo weather app built with `@plocks/ui`. Switch between Phoenix, Seattle, and New York to see live current conditions, the next ten hours, a four-day forecast, and feels-like, humidity, wind, and rain details. While a forecast loads, `Skeleton` placeholders hold the shape of each section; a refresh keeps the current forecast on screen, and a failed request shows a retry card. Each city has its own illustrated landscape. Forecasts come from [Open-Meteo](https://open-meteo.com/); no API key or location permission is needed.
 
+[Run the web demo](https://plocks.dev/demos/weather/) · [Browse its source](https://plocks.dev/demos/weather/source.html)
+
 ## Run
 
 From the `examples` repository root:

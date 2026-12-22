@@ -2,6 +2,8 @@
 
 A playable, mobile-first Klondike solitaire example for iOS, Android, and web. The felt table, cards, top stats bar, and bottom action bar are built from plocks Blocks, Gradients, MotionBlocks, Text, Buttons, Switches, and Dialogs. Cards are sized from the available screen so all seven columns fit a phone in portrait; on tablets and desktops they scale up to a maximum size and the table is centered, and landscape phones move the actions to a side rail.
 
+[Run the web demo](https://plocks.dev/demos/solitaire/) · [Browse its source](https://plocks.dev/demos/solitaire/source.html)
+
 ## Run
 
 From the `plocks` repository root:
